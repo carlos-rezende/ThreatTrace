@@ -37,6 +37,15 @@ def _cache_key(prefix: str, value: str) -> str:
     return hashlib.sha256(f"{prefix}:{value}".encode()).hexdigest()
 
 
+def _safe_filename_part(value: str, fallback: str = "report") -> str:
+    """Mantém apenas caracteres seguros para o nome de arquivo no cabeçalho
+    Content-Disposition (evita quebra do header com aspas/espaços/não-latin)."""
+    cleaned = "".join(
+        c for c in (value or "") if (c.isascii() and c.isalnum()) or c in "._-"
+    )
+    return cleaned[:80] or fallback
+
+
 def _get_cached(key: str) -> ThreatLookupResponse | None:
     data = cache.get(key)
     if data is None:
@@ -232,7 +241,8 @@ async def investigate(request: Request, body: InvestigateRequest):
     try:
         return await engine.investigate(target, body.modules or None)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.exception("Falha na investigação de %s", target)
+        raise HTTPException(status_code=500, detail="Erro interno na investigação.") from e
 
 
 @router.post("/monitor")
@@ -369,8 +379,8 @@ async def download_payload(request: Request, sha256_hash: str):
 @limiter.limit("30/minute")
 async def export_json(
     request: Request,
-    query_type: str = Query(..., description="domain, url ou hash"),
-    query_value: str = Query(..., description="Valor da consulta"),
+    query_type: str = Query(..., pattern="^(domain|url|hash)$", description="domain, url ou hash"),
+    query_value: str = Query(..., min_length=1, max_length=2048, description="Valor da consulta"),
 ):
     """Exporta resultado da análise em JSON"""
     _check_auth()
@@ -389,8 +399,8 @@ async def export_json(
 @limiter.limit("30/minute")
 async def export_pdf(
     request: Request,
-    query_type: str = Query(..., description="domain, url ou hash"),
-    query_value: str = Query(..., description="Valor da consulta"),
+    query_type: str = Query(..., pattern="^(domain|url|hash)$", description="domain, url ou hash"),
+    query_value: str = Query(..., min_length=1, max_length=2048, description="Valor da consulta"),
 ):
     """Exporta resultado da análise em PDF"""
     _check_auth()
@@ -412,8 +422,8 @@ async def export_pdf(
 @limiter.limit("30/minute")
 async def export_markdown(
     request: Request,
-    query_type: str = Query(..., description="domain, url ou hash"),
-    query_value: str = Query(..., description="Valor da consulta"),
+    query_type: str = Query(..., pattern="^(domain|url|hash)$", description="domain, url ou hash"),
+    query_value: str = Query(..., min_length=1, max_length=2048, description="Valor da consulta"),
 ):
     """Exporta resultado em Markdown"""
     _check_auth()
@@ -452,6 +462,7 @@ async def export_domain(request: Request, domain: str, format: str = Query("json
     if not domain:
         raise HTTPException(status_code=400, detail="Domínio não pode ser vazio")
     
+    fname = _safe_filename_part(domain, "domain")
     try:
         result = await _analyze(_get_analyzer(), "domain", domain)
         if format == "pdf":
@@ -459,7 +470,7 @@ async def export_domain(request: Request, domain: str, format: str = Query("json
             return Response(
                 content=pdf_bytes,
                 media_type="application/pdf",
-                headers={"Content-Disposition": f"attachment; filename=threattrace_{domain}.pdf"}
+                headers={"Content-Disposition": f"attachment; filename=threattrace_{fname}.pdf"}
             )
         if format == "md":
             data = result.model_dump()
@@ -470,12 +481,12 @@ async def export_domain(request: Request, domain: str, format: str = Query("json
             return Response(
                 content=md,
                 media_type="text/markdown",
-                headers={"Content-Disposition": f"attachment; filename=threattrace_{domain}.md"}
+                headers={"Content-Disposition": f"attachment; filename=threattrace_{fname}.md"}
             )
         return JSONResponse(
             content=result.model_dump(),
             media_type="application/json",
-            headers={"Content-Disposition": f"attachment; filename=threattrace_{domain}.json"}
+            headers={"Content-Disposition": f"attachment; filename=threattrace_{fname}.json"}
         )
     except URLHausAPIError as e:
         raise HTTPException(status_code=502, detail=str(e))
