@@ -3,9 +3,16 @@ Gerador de relatórios em JSON e PDF
 """
 import json
 from io import BytesIO
-from datetime import datetime
+from datetime import datetime, timezone
+from xml.sax.saxutils import escape as _xml_escape
 
 from app.schemas.threat_schema import ThreatLookupResponse
+
+
+def _safe(value) -> str:
+    """Escapa texto para uso seguro em Paragraph do ReportLab (evita que um
+    '<' ou '&' vindo da consulta/infra quebre ou injete markup no PDF)."""
+    return _xml_escape(str(value if value is not None else ""))
 
 
 class ReportGenerator:
@@ -45,10 +52,10 @@ class ReportGenerator:
         
         story = []
         story.append(Paragraph("ThreatTrace - Relatório de Threat Intelligence", title_style))
-        story.append(Paragraph(f"Gerado em: {datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S UTC')}", styles["Normal"]))
+        story.append(Paragraph(f"Gerado em: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}", styles["Normal"]))
         story.append(Spacer(1, 12))
-        
-        story.append(Paragraph(f"Consulta: {response.query} ({response.query_type})", heading_style))
+
+        story.append(Paragraph(f"Consulta: {_safe(response.query)} ({_safe(response.query_type)})", heading_style))
         story.append(Spacer(1, 8))
         
         # URLs Maliciosas
@@ -108,11 +115,11 @@ class ReportGenerator:
             infra = response.infrastructure
             lines = []
             if infra.domains:
-                lines.append(f"Domínios: {', '.join(infra.domains[:20])}")
+                lines.append(f"Domínios: {_safe(', '.join(infra.domains[:20]))}")
             if infra.ips:
-                lines.append(f"IPs: {', '.join(infra.ips[:20])}")
+                lines.append(f"IPs: {_safe(', '.join(infra.ips[:20]))}")
             if infra.shared_hosts:
-                lines.append(f"Hosts compartilhados: {', '.join(infra.shared_hosts[:10])}")
+                lines.append(f"Hosts compartilhados: {_safe(', '.join(infra.shared_hosts[:10]))}")
             for line in lines:
                 story.append(Paragraph(line, styles["Normal"]))
             story.append(Spacer(1, 12))
