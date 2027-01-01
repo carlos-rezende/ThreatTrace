@@ -6,6 +6,8 @@
 ![Docker](https://img.shields.io/badge/Docker-Supported-2496ED)
 ![License](https://img.shields.io/badge/License-MIT-green)
 ![OSINT](https://img.shields.io/badge/Category-OSINT-red)
+[![CI](https://github.com/carlos-rezende/ThreatTrace/actions/workflows/ci.yml/badge.svg)](https://github.com/carlos-rezende/ThreatTrace/actions/workflows/ci.yml)
+![Tests](https://img.shields.io/badge/tests-pytest-0A9EDC)
 
 
 **ThreatTrace** is an **OSINT-based Threat Intelligence Investigation Platform** that discovers malicious infrastructure, correlates intelligence, scores risk, and visualizes threat campaigns.
@@ -67,21 +69,38 @@ Core components include:
 - **Intel Correlator** — identifies shared indicators  
 - **Monitoring Service** — tracks domains over time  
 
+### Investigation flow
+
+```mermaid
+flowchart LR
+    U[Analyst] -->|domain / URL / hash| API[FastAPI REST API]
+    API --> ENG[Scan Engine]
+    ENG --> MODS[OSINT Modules<br/>crt.sh · URLhaus · GitHub · Passive DNS]
+    MODS --> SVC[Intelligence Services]
+    subgraph SVC[Intelligence Services]
+        GRAPH[Graph Builder]
+        RISK[Risk Scoring]
+        PAT[Pattern Detector]
+        CORR[Intel Correlator]
+        TL[Timeline Analyzer]
+    end
+    SVC --> RESP[ThreatLookupResponse]
+    RESP --> DASH[Web Dashboard<br/>D3 graph · timeline]
+    RESP --> REP[PDF / JSON report]
+```
+
 ---
 
 # Quick Start
-
-Clone the repository:
 
 ```bash
 git clone https://github.com/carlos-rezende/ThreatTrace.git
 cd ThreatTrace
 
-## Quick Start
-
-```bash
 python -m venv venv
-.\venv\Scripts\activate  # Windows
+source venv/bin/activate        # Linux / macOS
+# .\venv\Scripts\activate       # Windows
+
 pip install -r requirements.txt
 # Set URLHAUS_AUTH_KEY in .env (https://auth.abuse.ch/)
 uvicorn app.main:app --reload --port 8090
@@ -126,9 +145,26 @@ ThreatTrace/
 │   └── utils/           # helpers
 │
 ├── static/              # web dashboard
+├── tests/              # unit test suite (pytest)
+├── .github/workflows/  # CI pipeline (GitHub Actions)
 ├── Dockerfile
 ├── docker-compose.yml
-└── requirements.txt
+├── requirements.txt
+└── requirements-dev.txt
+```
+
+## Tests & CI
+
+The core intelligence logic (graph builder, risk scoring, pattern detection,
+intel correlation) is covered by a `pytest` suite. Every push and pull request
+runs linting and the full suite on Python 3.11 and 3.12 via GitHub Actions.
+
+```bash
+pip install -r requirements-dev.txt
+
+pytest -v                              # run the suite
+pytest --cov=app --cov-report=term     # with coverage
+flake8 app tests --max-line-length=120 # lint
 ```
 
 ## Environment

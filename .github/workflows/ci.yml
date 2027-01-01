@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Lint (flake8)
+        run: |
+          # Erros de sintaxe ou nomes indefinidos quebram o build
+          flake8 app tests --count --select=E9,F63,F7,F82 --show-source --statistics
+          # Demais avisos não quebram o build
+          flake8 app tests --count --max-line-length=120 --extend-ignore=E203,W503 --statistics --exit-zero
+
+      - name: Run tests with coverage
+        run: pytest -v --cov=app --cov-report=term-missing
