@@ -12,7 +12,7 @@ from app.schemas.threat_schema import (
     TimelineEvent,
     ThreatLookupResponse,
 )
-from app.clients.urlhaus_client import URLHausClient, URLHausAPIError
+from app.clients.urlhaus_client import URLHausClient
 
 
 class CampaignAnalyzer:
